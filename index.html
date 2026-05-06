@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="克制">
+<title>克制住没看</title>
+<link rel="manifest" href="site.webmanifest">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    min-height: 100%;
+    height: 100%;
+    background: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    user-select: none;
+    touch-action: manipulation;
+    color: #1c1c1e;
+  }
+
+  /* —— 右上角计数 —— */
+  .counter {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 20px);
+    right: calc(env(safe-area-inset-right, 0px) + 24px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    z-index: 10;
+  }
+
+  .counter-label {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #aeaeb2;
+  }
+
+  .digits {
+    display: flex;
+    align-items: flex-end;
+    height: 56px;
+  }
+
+  .digit-col {
+    position: relative;
+    width: 0.58em;
+    height: 56px;
+    overflow: hidden;
+    font-size: 44px;
+    font-weight: 300;
+    line-height: 56px;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: #1c1c1e;
+  }
+
+  .digit {
+    position: absolute;
+    left: 0;
+    right: 0;
+    text-align: center;
+    height: 56px;
+    line-height: 56px;
+  }
+
+  .digit.current { top: 0; }
+
+  /* —— 主舞台 —— */
+  .stage {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .btn-wrap {
+    position: relative;
+    width: min(72vw, 280px);
+    aspect-ratio: 1;
+    max-width: 280px;
+  }
+
+  .btn-circle {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    background: radial-gradient(120% 100% at 30% 25%, #5b9fff 0%, #0b5fff 42%, #0050e6 100%);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.35) inset,
+      0 -18px 36px rgba(0, 40, 120, 0.12) inset,
+      0 20px 48px rgba(0, 80, 230, 0.35),
+      0 8px 16px rgba(0, 60, 200, 0.22),
+      0 2px 4px rgba(0, 0, 0, 0.06);
+    transform: scale(1);
+    transform-origin: center;
+    -webkit-touch-callout: none;
+  }
+
+  .btn-circle:active {
+    transform: scale(0.94);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.22) inset,
+      0 -8px 20px rgba(0, 40, 120, 0.15) inset,
+      0 10px 28px rgba(0, 80, 230, 0.28),
+      0 4px 8px rgba(0, 60, 200, 0.18);
+  }
+
+  .btn-circle.spring {
+    animation: tapSpring 0.52s cubic-bezier(0.34, 1.4, 0.64, 1) forwards;
+  }
+
+  @keyframes tapSpring {
+    0%   { transform: scale(0.94); }
+    38%  { transform: scale(1.04); }
+    68%  { transform: scale(0.985); }
+    100% { transform: scale(1); }
+  }
+
+  /* 外圈呼吸 */
+  .btn-circle::before {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 112, 255, 0.15);
+    pointer-events: none;
+    animation: halo 3.2s ease-in-out infinite;
+  }
+
+  @keyframes halo {
+    0%, 100% { transform: scale(1); opacity: 0.9; }
+    50%      { transform: scale(1.06); opacity: 0.25; }
+  }
+
+  .btn-label {
+    position: relative;
+    z-index: 1;
+    font-size: clamp(19px, 5.2vw, 22px);
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: 0.06em;
+    line-height: 1.45;
+    text-align: center;
+    text-shadow: 0 1px 2px rgba(0, 40, 120, 0.25);
+    pointer-events: none;
+  }
+
+  /* 点击扩散光圈 */
+  .ring-flash {
+    position: absolute;
+    inset: -14px;
+    border-radius: 50%;
+    border: 2px solid rgba(0, 120, 255, 0.45);
+    pointer-events: none;
+    animation: ringOut 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes ringOut {
+    0%   { transform: scale(0.88); opacity: 1; }
+    100% { transform: scale(1.45); opacity: 0; }
+  }
+
+  /* —— 底部文案 —— */
+  .quote {
+    position: fixed;
+    left: calc(env(safe-area-inset-left, 0px) + 28px);
+    right: calc(env(safe-area-inset-right, 0px) + 28px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 52px);
+    text-align: center;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.65;
+    color: #8e8e93;
+    letter-spacing: 0.02em;
+    transition: color 0.45s ease, opacity 0.35s ease;
+    z-index: 5;
+  }
+
+  .quote.pop {
+    color: #007aff;
+  }
+
+  .footer-actions {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+    display: flex;
+    justify-content: center;
+    z-index: 6;
+  }
+
+  .btn-reset {
+    background: none;
+    border: none;
+    font: inherit;
+    font-size: 12px;
+    color: #c7c7cc;
+    letter-spacing: 0.08em;
+    padding: 10px 16px;
+  }
+
+  .particle {
+    position: fixed;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 100;
+    animation: fly 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes fly {
+    0%   { opacity: 1; transform: translate(0, 0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.12); }
+  }
+</style>
+</head>
+<body>
+
+<div class="counter" aria-live="polite">
+  <span class="counter-label">已克制</span>
+  <div class="digits" id="digits"></div>
+</div>
+
+<div class="stage">
+  <div class="btn-wrap">
+    <button type="button" class="btn-circle" id="btn" aria-label="记录一次克制">
+      <span class="btn-label">克制住<br>没看</span>
+    </button>
+  </div>
+</div>
+
+<p class="quote" id="quote">每一次忍住，都是把温柔留给自己。</p>
+
+<div class="footer-actions">
+  <button type="button" class="btn-reset" id="reset">重置</button>
+</div>
+
+<script>
+const MSGS = [
+  '你刚刚选择了自己。',
+  '那个冲动过去了，你还在这里。',
+  '不看，也是一种体面的告别。',
+  '你的平静，比任何动态都值钱。',
+  '边界感，就是这样一次次练出来的。',
+  '你比那份执念更清醒。',
+  '好样的。这一下，算你赢。',
+  '多巴胺会退潮，你不必追着浪跑。',
+  '那里没有你真正需要的答案。',
+  '又一次。你在把自己捡回来。',
+  '忍住这一刻，是给未来的自己留余地。',
+  '你值得被温柔对待——先从自己开始。',
+  '偷看的瘾，会在一次次停手里变轻。',
+  '不是逃避，是止损。',
+  '你在重建属于自己的秩序。',
+];
+
+const STORAGE_KEY = 'kezhi_total_v2';
+let total = Math.max(0, parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10) || 0);
+
+const DIGIT_H = 56;
+const STAGGER_MS = 72;
+
+function renderDigits(n, animate) {
+  const s = String(Math.min(n, 999999));
+  const wrap = document.getElementById('digits');
+
+  while (wrap.children.length < s.length) {
+    const col = document.createElement('div');
+    col.className = 'digit-col';
+    const d = document.createElement('div');
+    d.className = 'digit current';
+    d.textContent = '0';
+    col.appendChild(d);
+    wrap.appendChild(col);
+  }
+  while (wrap.children.length > s.length) {
+    wrap.removeChild(wrap.lastChild);
+  }
+
+  const indices = [];
+  for (let i = 0; i < s.length; i++) {
+    const col = wrap.children[i];
+    const cur = col.querySelector('.digit.current');
+    if (cur.textContent !== s[i]) indices.push(i);
+  }
+
+  if (!animate || indices.length === 0) {
+    for (let i = 0; i < s.length; i++) {
+      const col = wrap.children[i];
+      col.querySelector('.digit.current').textContent = s[i];
+    }
+    return;
+  }
+
+  // 从右到左依次滚轮（末位先动，更有仪式感）
+  indices.sort((a, b) => b - a);
+  let k = 0;
+  for (const i of indices) {
+    const delay = k * STAGGER_MS;
+    k++;
+    const col = wrap.children[i];
+    const current = col.querySelector('.digit.current');
+    const newChar = s[i];
+
+    const run = () => {
+      const incoming = document.createElement('div');
+      incoming.className = 'digit';
+      incoming.textContent = newChar;
+      incoming.style.top = DIGIT_H + 'px';
+      incoming.style.transition = 'none';
+      col.appendChild(incoming);
+
+      current.style.transition = 'top 0.42s cubic-bezier(0.32, 0.72, 0, 1)';
+      current.style.top = -DIGIT_H + 'px';
+
+      incoming.offsetHeight;
+      incoming.style.transition = 'top 0.42s cubic-bezier(0.32, 0.72, 0, 1)';
+      incoming.style.top = '0';
+
+      const old = current;
+      setTimeout(() => {
+        incoming.classList.add('current');
+        old.remove();
+      }, 430);
+    };
+
+    if (delay > 0) setTimeout(run, delay);
+    else run();
+  }
+}
+
+function burstSpring() {
+  const btn = document.getElementById('btn');
+  btn.classList.remove('spring');
+  void btn.offsetWidth;
+  btn.classList.add('spring');
+  setTimeout(() => btn.classList.remove('spring'), 520);
+}
+
+function ringFlash() {
+  const btn = document.getElementById('btn');
+  const ring = document.createElement('span');
+  ring.className = 'ring-flash';
+  btn.appendChild(ring);
+  setTimeout(() => ring.remove(), 650);
+}
+
+function particles(cx, cy) {
+  const colors = ['#007aff', '#2b8fff', '#64a9ff', '#99c7ff', '#0050e6', '#3d8fff'];
+  for (let i = 0; i < 16; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const sz = 4 + Math.random() * 7;
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 80 + Math.random() * 120;
+    p.style.cssText =
+      'width:' + sz + 'px;height:' + sz + 'px;' +
+      'left:' + (cx - sz / 2) + 'px;top:' + (cy - sz / 2) + 'px;' +
+      'background:' + colors[i % colors.length] + ';' +
+      '--tx:' + (Math.cos(ang) * dist) + 'px;' +
+      '--ty:' + (Math.sin(ang) * dist - 28) + 'px;';
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 900);
+  }
+}
+
+function randomQuote() {
+  const el = document.getElementById('quote');
+  let t = MSGS[Math.floor(Math.random() * MSGS.length)];
+  if (MSGS.length > 1 && t === el.textContent) {
+    t = MSGS[(MSGS.indexOf(t) + 1) % MSGS.length];
+  }
+  el.textContent = t;
+  el.classList.remove('pop');
+  void el.offsetWidth;
+  el.classList.add('pop');
+  setTimeout(() => el.classList.remove('pop'), 2200);
+}
+
+function onRecord() {
+  total++;
+  localStorage.setItem(STORAGE_KEY, String(total));
+  renderDigits(total, true);
+  burstSpring();
+  ringFlash();
+  const btn = document.getElementById('btn');
+  const r = btn.getBoundingClientRect();
+  particles(r.left + r.width / 2, r.top + r.height / 2);
+  randomQuote();
+}
+
+document.getElementById('btn').addEventListener('click', onRecord);
+
+document.getElementById('reset').addEventListener('click', () => {
+  if (!confirm('确定重置计数？')) return;
+  total = 0;
+  localStorage.setItem(STORAGE_KEY, '0');
+  renderDigits(0, true);
+  const q = document.getElementById('quote');
+  q.textContent = '每一次忍住，都是把温柔留给自己。';
+  q.classList.remove('pop');
+});
+
+renderDigits(total, false);
+</script>
+</body>
+</html>

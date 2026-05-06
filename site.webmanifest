@@ -1,0 +1,10 @@
+{
+  "name": "克制住没看",
+  "short_name": "克制",
+  "description": "戒断计数 · 记录每一次忍住没看",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "lang": "zh-CN"
+}
